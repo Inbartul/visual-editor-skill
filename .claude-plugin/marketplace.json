@@ -1,0 +1,7 @@
+{
+  "name": "black-amber-design",
+  "owner": { "name": "Black Amber Design" },
+  "plugins": [
+    { "name": "visual-editor", "source": "./", "description": "עורך ויזואלי לקובצי HTML בתוך Claude Code. A visual editor for plain HTML pages." }
+  ]
+}

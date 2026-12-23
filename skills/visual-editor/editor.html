@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="he" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>עורך ויזואלי</title>
+<style>
+*{box-sizing:border-box}body{margin:0;height:100vh;display:grid;grid-template:56px 1fr/300px 1fr;font:15px/1.5 "Segoe UI",Arial,sans-serif;color:#1c1c1a;background:#d9d7d1}
+header{grid-column:1/-1;display:flex;gap:8px;align-items:center;padding:0 16px;background:#1c1c1a;color:#fff}
+button,select,input,textarea{font:inherit}button,select{min-height:36px;border-radius:6px;border:1px solid #77746c;background:#fff;color:#1c1c1a;padding:4px 12px;cursor:pointer}
+header button,header select{background:#33322f;color:#fff}button[aria-pressed=true]{background:#f3c64b;color:#1c1c1a;border-color:#f3c64b}button:disabled{opacity:.45;cursor:default}
+#save{background:#f3c64b;color:#1c1c1a;font-weight:600;border-color:#f3c64b}:focus-visible{outline:3px solid #2f6fed;outline-offset:2px}
+.sp{flex:1}#msg{font-size:14px;max-width:34ch}aside{background:#f6f5f1;overflow:auto;padding:16px;border-left:1px solid #b9b6ad}
+aside h2{font-size:17px;margin:0 0 4px}aside p{margin:0 0 12px;color:#55534c}label{display:block;font-weight:600;margin:12px 0 4px}
+textarea,aside input:not([type=color]),aside select{width:100%;border:1px solid #8b887f;border-radius:6px;padding:6px 8px;background:#fff}textarea{resize:vertical;min-height:62px}
+input[type=color]{width:52px;height:36px;padding:2px;border:1px solid #8b887f;border-radius:6px;background:#fff}.row{display:flex;gap:6px;flex-wrap:wrap;align-items:center}.row>button{flex:1;padding:4px 8px}
+#stage{position:relative;overflow:hidden;display:flex;justify-content:center}iframe{border:0;background:#fff}
+.box{position:absolute;pointer-events:none;border:2px solid #2f6fed;display:none}#hov{border:1px dashed #2f6fed}#drop{position:absolute;pointer-events:none;background:#e0392b;display:none;border-radius:2px}
+</style></head><body>
+<header><strong>עורך ויזואלי</strong><select id="page" aria-label="עמוד"></select>
+<button id="desk" aria-pressed="true">מחשב</button><button id="mob" aria-pressed="false">טלפון</button><button id="view" aria-pressed="false">צפייה בלי עריכה</button>
+<span class="sp"></span><span id="msg" role="status"></span><button id="undo" disabled>ביטול</button><button id="save" disabled>שמירה</button></header>
+<aside id="panel"></aside><div id="stage"><iframe id="f" title="העמוד שלכם"></iframe><div class="box" id="hov"></div><div class="box" id="sel"></div><div id="drop"></div></div>
+<script>
+const TOKEN="__TOKEN__",$=i=>document.getElementById(i),f=$("f");
+let M=[],H="",kids={},files,E={},O={},hist=[],sel=null,dev="base",mode="order",viewing=false,drag=null;
+const api=(p,o={})=>fetch("/__ve/"+p,{...o,headers:{"x-ve-token":TOKEN}}).then(async r=>{const j=await r.json();if(!r.ok)throw Error(j.error||"משהו השתבש");return j});
+const dec=s=>{const t=document.createElement("textarea");t.innerHTML=s;return t.value.replace(/\s+/g," ")};
+const say=t=>$("msg").textContent=t,D=()=>f.contentDocument,el=n=>D()?.querySelector(`[data-ve="${n}"]`),clone=x=>JSON.parse(JSON.stringify(x));
+const dirty=()=>Object.keys(E).length+Object.keys(O).length>0;
+const NAMES={h1:"כותרת ראשית",h2:"כותרת",h3:"כותרת משנה",p:"פסקה",a:"קישור או כפתור",button:"כפתור",img:"תמונה",section:"אזור",header:"ראש העמוד",footer:"תחתית העמוד",ul:"רשימה",ol:"רשימה",li:"פריט ברשימה",form:"טופס",nav:"תפריט",span:"טקסט",div:"קופסה",video:"סרטון"};
+const nm=n=>NAMES[M[n].tag]||M[n].tag;
+const ed=n=>E[n]??={},sty=n=>{const e=ed(n);e.base??=clone(M[n].style.base);e.mob??=clone(M[n].style.mob);return e[dev]},getS=(n,k)=>(E[n]?.[dev]??M[n].style[dev])[k];
+const ord=p=>O[p]??[...(kids[p]||[])];
+let lastKey="";const push=(key="")=>{if(!key||key!==lastKey)hist.push(clone({E,O}));lastKey=key;if(hist.length>100)hist.shift()};
+function paint(){const d=D();if(!d?.body)return;let st=d.getElementById("__vecss");if(!st){st=d.createElement("style");st.id="__vecss";d.documentElement.append(st)}
+ const old=d.getElementById("visual-edits");if(old)old.textContent="";let a="",b="",c="";for(const {n} of M){const e=E[n]?.base?E[n]:M[n].style;const r=o=>Object.entries(o||{}).map(([k,v])=>`${k}:${v}!important`).join(";");const S=`[data-ve="${n}"][data-ve]`;if(!Object.keys(e.base).length&&!Object.keys(e.mob).length)continue;
+  const {translate,...rest}=e.base;a+=`${S}{${r(rest)}}`;if(translate)b+=`${S}{translate:${translate}!important}`;c+=`${S}{${r(e.mob)}}`}
+ st.textContent=a+`@media(min-width:768px){${b}}@media(max-width:767px){${c}}`;
+ for(const m of M){const x=el(m.n);if(!x)continue;const e=E[m.n];
+  if(m.texts.length&&(e?.texts||x.__t)){const t=[...x.childNodes].filter(y=>y.nodeType===3&&y.data.trim()||y.__k);t.forEach((y,k)=>{y.__k=1;const v=e?.texts?.[k]??dec(m.texts[k]??"");if(m.texts[k]!==undefined&&y.data.trim()!==v)y.data=v});if(!t.length&&m.texts.length===1&&!(kids[m.n]||[]).length)x.textContent=e?.texts?.[0]??dec(m.texts[0]);x.__t=1}
+  if(m.tag==="img"&&(e?.src!==undefined||x.__s)){x.removeAttribute("srcset");x.src=e?.src??m.src;x.__s=1}}
+ for(const p in {...O,...(paint.p||{})}){const P=el(p);if(!P)continue;const xs=ord(p).map(el);if(xs.every(x=>x&&x.parentNode===P)){const mark=xs.map(x=>{const c=d.createComment("");return c}),cur=[...P.children].filter(c=>xs.includes(c));cur.forEach((c,i)=>c.replaceWith(mark[i]));mark.forEach((c,i)=>c.replaceWith(xs[i]))}}paint.p=clone(O);
+ $("save").disabled=!dirty();$("undo").disabled=!hist.length;boxes()}
+function rect(x){const r=x.getBoundingClientRect(),o=f.getBoundingClientRect(),s=$("stage").getBoundingClientRect();return{l:r.left*Z+o.left-s.left,t:r.top*Z+o.top-s.top,w:r.width*Z,h:r.height*Z}}
+let Z=1;function fit(){const s=$("stage"),W=s.clientWidth,H=s.clientHeight,w=dev==="mob"?391:Math.max(W,1280);Z=Math.min(1,W/w);Object.assign(f.style,{position:"absolute",top:0,left:(W-w*Z)/2+"px",width:w+"px",height:H/Z+"px",transformOrigin:"0 0",transform:Z<1?`scale(${Z})`:"none"});boxes()}
+function put(b,x){if(!x||viewing){b.style.display="none";return}const r=rect(x);Object.assign(b.style,{display:"block",left:r.l+"px",top:r.t+"px",width:r.w+"px",height:r.h+"px"})}
+const boxes=()=>put($("sel"),sel!=null&&el(sel));
+function select(n){sel=n;panel();boxes()}
+function h(t,p={},...c){const x=document.createElement(t);for(const k in p)k in x&&k!=="list"?x[k]=p[k]:x.setAttribute(k,p[k]);x.append(...c);return x}
+let uid=0;const field=(l,c)=>{c.id="c"+ ++uid;return[h("label",{htmlFor:c.id},l),c]};
+function move(d){const p=M[sel].parent,o=ord(p).filter(n=>vis(n)),i=o.indexOf(sel),t=o[i+d];if(t==null)return;reorder(sel,t,d>0)}
+const vis=n=>{const x=el(n);return x&&!["script","style","link","meta"].includes(M[n].tag)&&x.getClientRects().length};
+function reorder(n,t,after){const p=M[n].parent;push();const o=ord(p).filter(x=>x!==n);o.splice(o.indexOf(t)+(after?1:0),0,n);O[p]=o;if(o.every((x,i)=>x===kids[p][i]))delete O[p];paint();say("הסדר השתנה")}
+function setS(k,v){push(sel+k+dev);const s=sty(sel);if(v===""||v==null)delete s[k];else s[k]=v;paint()}
+function panel(){const P=$("panel");P.replaceChildren();if(viewing){P.append(h("h2",{},"מצב צפייה"),h("p",{},"העמוד מתנהג כמו באתר. לחצו שוב על הכפתור כדי לחזור לעריכה."));return}
+ if(sel==null){P.append(h("h2",{},"לחצו על משהו בעמוד"),h("p",{},"אפשר לשנות טקסט, צבע וגודל, להחליף תמונה, ולגרור כדי לשנות את הסדר."),h("p",{},"שום דבר לא נשמר בקובץ עד שלוחצים על שמירה."));return}
+ const m=M[sel],x=el(sel),cs=x&&f.contentWindow.getComputedStyle(x);P.append(h("h2",{},nm(sel)));
+ const par=m.parent;if(par>=0&&M[par].tag!=="html"&&M[par].tag!=="body")P.append(h("button",{onclick:()=>select(par)},"לבחור את מה שמסביב: "+nm(par)));
+ P.append(h("label",{},"כשגוררים"),h("div",{className:"row"},...[["order","משנים סדר"],["free","מזיזים חופשי"]].map(([k,t])=>h("button",{"aria-pressed":mode===k,onclick:()=>{mode=k;panel()}},t))));
+ P.append(h("div",{className:"row",style:"margin-top:8px"},h("button",{onclick:()=>move(-1)},"להקדים"),h("button",{onclick:()=>move(1)},"לאחר")));
+ m.texts.forEach((t,k)=>{const a=h("textarea",{value:E[sel]?.texts?.[k]??dec(t),dir:"auto"});a.oninput=()=>{push(sel+"t"+k);const e=ed(sel);(e.texts??={})[k]=a.value;paint()};P.append(...field(m.texts.length>1?`טקסט ${k+1}`:"טקסט",a))});
+ if(m.tag==="a"){const a=h("input",{value:E[sel]?.href??dec(m.href||""),dir:"ltr"});a.oninput=()=>{push(sel+"href");ed(sel).href=a.value;paint()};P.append(...field("קישור",a))}
+ if(m.tag==="img"){const s=h("select",{},h("option",{value:""},"התמונה הנוכחית"),...files.images.map(i=>h("option",{value:i},i)));s.value=E[sel]?.src_f||"";s.onchange=()=>{push();const e=ed(sel);if(s.value){const up="../".repeat($("page").value.split("/").length-1);e.src=up+s.value.split("/").map(encodeURIComponent).join("/");e.src_f=s.value}else{delete e.src;delete e.src_f}paint()};const a=h("input",{value:E[sel]?.alt??dec(m.alt||"")});a.oninput=()=>{push(sel+"alt");ed(sel).alt=a.value;paint()};P.append(...field("החלפת תמונה מתיקיית האתר",s),...field("תיאור התמונה, לנגישות",a))}
+ P.append(h("p",{style:"margin:16px 0 0"},dev==="mob"?"העיצוב שכאן ישתנה רק בטלפון.":"העיצוב שכאן ישתנה בכל המסכים. הזזה חופשית תשתנה רק במחשב."));
+ const num=(l,k,cur,min,max,u="px")=>{const i=h("input",{type:"number",min,max,value:Math.round(parseFloat(getS(sel,k)??cur)||0)});i.oninput=()=>{const v=+i.value;if(i.value!==""&&v>=min&&v<=max)setS(k,v+u)};P.append(...field(l,i))};
+ const hex=c=>{const v=(c||"").match(/[\d.]+/g);return !c||c[0]==="#"?c||"#ffffff":v.length>3&&+v[3]===0?"#ffffff":"#"+v.slice(0,3).map(y=>Math.round(+y).toString(16).padStart(2,"0")).join("")};
+ const col=(l,k)=>{const i=h("input",{type:"color",value:hex(getS(sel,k)||cs?.getPropertyValue(k))});i.oninput=()=>setS(k,i.value);P.append(...field(l,i))};
+ if(m.texts.length){num("גודל הטקסט","font-size",cs?.fontSize,8,200);col("צבע הטקסט","color");P.append(h("label",{},"יישור"),h("div",{className:"row"},...[["right","ימין"],["center","מרכז"],["left","שמאל"]].map(([v,t])=>h("button",{onclick:()=>setS("text-align",v)},t))))}
+ if(m.tag!=="img")col("צבע הרקע","background-color");num("רוחב","width",cs?.width,10,3000);num("רווח מעל","margin-top",cs?.marginTop,-300,600);num("רווח מתחת","margin-bottom",cs?.marginBottom,-300,600);
+ P.append(h("div",{className:"row",style:"margin-top:16px"},h("button",{onclick:()=>setS("display",getS(sel,"display")==="none"?"":"none")},getS(sel,"display")==="none"?"להציג שוב":"להסתיר"),h("button",{onclick:()=>{push();sty(sel);E[sel][dev]={};paint();panel()}},"לאפס עיצוב")))}
+function hit(t){let x=t.nodeType===1?t:t.parentElement;while(x&&!x.hasAttribute?.("data-ve"))x=x.parentElement;if(!x||["HTML","BODY"].includes(x.tagName))return null;const s=x.closest("svg");if(s?.hasAttribute("data-ve"))x=s;return+x.getAttribute("data-ve")}
+function target(ev){const p=M[drag.n].parent;let best=null,bd=1e9;for(const n of ord(p)){if(n===drag.n||!vis(n))continue;const r=el(n).getBoundingClientRect(),dx=Math.max(r.left-ev.clientX,0,ev.clientX-r.right),dy=Math.max(r.top-ev.clientY,0,ev.clientY-r.bottom),d=dx*dx+dy*dy;if(d<bd){bd=d;best=n}}
+ if(best==null)return null;const a=el(best).getBoundingClientRect(),b=drag.r,side=Math.min(a.bottom,b.bottom)-Math.max(a.top,b.top)>Math.min(a.height,b.height)/2,rtl=f.contentWindow.getComputedStyle(el(p)).direction==="rtl";
+ return{n:best,side,after:side?(rtl?ev.clientX<a.left+a.width/2:ev.clientX>a.left+a.width/2):ev.clientY>a.top+a.height/2,rtl}}
+function wire(){const d=D(),w=f.contentWindow;const stop=e=>{if(!viewing){e.preventDefault();e.stopImmediatePropagation()}};
+ for(const t of["click","dblclick","submit","dragstart","mousedown","mouseup"])w.addEventListener(t,stop,true);
+ w.addEventListener("pointerdown",e=>{if(viewing||e.button)return;stop(e);const n=hit(e.target);if(n==null)return select(null);const cur=sel!=null&&el(sel);const n2=cur&&cur!==e.target&&cur.contains(e.target)?sel:n;drag={n:n2,raw:n,x:e.clientX,y:e.clientY,r:el(n2).getBoundingClientRect(),on:false};try{d.documentElement.setPointerCapture(e.pointerId)}catch{}},true);
+ w.addEventListener("pointermove",e=>{if(viewing)return;stop(e);if(!drag){const n=hit(e.target);put($("hov"),n!=null&&el(n));return}
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(!drag.on){if(Math.hypot(dx,dy)<6)return;drag.on=true;$("hov").style.display="none";if(sel!==drag.n)select(drag.n);if(mode==="free"){push();drag.o=(getS(sel,"translate")||"0px 0px").split(" ").map(parseFloat)}}
+  if(mode==="free"){sty(sel).translate=`${Math.round(drag.o[0]+dx)}px ${Math.round((drag.o[1]||0)+dy)}px`;paint();return}
+  const t=drag.t=target(e),L=$("drop");if(!t){L.style.display="none";return}const r=rect(el(t.n));const right=t.rtl?!t.after:t.after;Object.assign(L.style,t.side?{display:"block",left:(right?r.l+r.w:r.l)-2+"px",top:r.t+"px",width:"4px",height:r.h+"px"}:{display:"block",left:r.l+"px",top:(t.after?r.t+r.h:r.t)-2+"px",width:r.w+"px",height:"4px"})},true);
+ w.addEventListener("pointerup",e=>{if(viewing)return;stop(e);const g=drag;drag=null;$("drop").style.display="none";if(!g)return;if(!g.on)return select(g.raw);if(mode==="order"&&g.t){reorder(g.n,g.t.n,g.t.after)}panel()},true);
+ w.addEventListener("pointercancel",()=>{drag=null;$("drop").style.display="none"},true);
+ w.addEventListener("dblclick",()=>{if(!viewing)$("panel").querySelector("textarea")?.focus()},true);w.addEventListener("scroll",()=>{boxes();$("hov").style.display="none"},{passive:true});w.addEventListener("resize",boxes);w.addEventListener("keydown",keys,true)}
+function keys(e){const c=e.ctrlKey||e.metaKey;if(c&&e.code==="KeyS"){e.preventDefault();save()}else if(c&&e.code==="KeyZ"){e.preventDefault();undo()}else if(e.key==="Escape"&&!viewing)select(null)}
+function undo(){const s=hist.pop();lastKey="";if(!s)return;E=s.E;O=s.O;paint();panel();say("השינוי האחרון בוטל")}
+async function load(keep){const p=$("page").value,y=keep?f.contentWindow.scrollY:0;const r=await api("model?page="+encodeURIComponent(p));M=r.nodes;H=r.hash;kids={};for(const m of M)(kids[m.parent]??=[]).push(m.n);E={};O={};hist=[];lastKey="";paint.p=null;sel=null;
+ await new Promise(k=>{f.onload=k;f.src="/"+p.split("/").map(encodeURIComponent).join("/")+"?__ve="+Date.now()});wire();f.contentWindow.scrollTo(0,y);paint();panel()}
+async function save(){if(!dirty())return;$("save").disabled=true;try{const e=clone(E);for(const k in e)delete e[k].src_f;const r=await api("save",{method:"POST",body:JSON.stringify({page:$("page").value,hash:H,edits:e,orders:O})});await load(true);say("נשמר. הגרסה הקודמת גובתה.")}catch(x){say(x.message);$("save").disabled=false}}
+const setDev=k=>{dev=k;fit();$("desk").setAttribute("aria-pressed",k==="base");$("mob").setAttribute("aria-pressed",k==="mob");lastKey="";setTimeout(()=>{panel();boxes()},150)};
+$("desk").onclick=()=>setDev("base");$("mob").onclick=()=>setDev("mob");$("undo").onclick=undo;$("save").onclick=save;$("view").onclick=()=>{viewing=!viewing;$("view").setAttribute("aria-pressed",viewing);$("hov").style.display="none";panel();boxes()};
+let was;$("page").onchange=()=>{if(dirty()&&!confirm("יש שינויים שלא נשמרו. לעבור עמוד בלי לשמור?")){$("page").value=was;return}was=$("page").value;load().catch(e=>say(e.message))};
+addEventListener("keydown",keys);addEventListener("resize",fit);fit();addEventListener("beforeunload",e=>{if(dirty())e.preventDefault()});
+api("files").then(r=>{files=r;$("page").append(...r.pages.map(p=>h("option",{value:p},p)));$("page").value=was=r.pages.includes("index.html")?"index.html":r.pages[0]||"";return r.pages.length?load():say("אין עמודי HTML בתיקייה")}).catch(e=>say(e.message));
+</script></body></html>
