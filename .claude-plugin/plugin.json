@@ -1,6 +1,6 @@
 {
   "name": "visual-editor",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "כמו אלמנטור בתוך קלוד: עורכים קובץ HTML בעכבר. Edit plain HTML pages by mouse inside Claude.",
   "author": { "name": "Black Amber Design" },
   "license": "MIT"
